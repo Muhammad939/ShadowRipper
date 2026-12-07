@@ -1,48 +1,62 @@
 # ShadowRipper UI design
 
-Direction: a calm, technical utility. It is used on a couch, on a phone or the
-PS5 browser, often by d-pad, so it favours big targets, clear state and no
-decoration. The direction is **not** based on UXKIN reference sites (the
-connector was unavailable); it comes from the tool's job and the constraints below.
+Direction: a dark, console-style control panel. Big cover tiles, a clear progress ring,
+and a dock that always shows what will happen when you press Start. It is used on a
+TV-side phone, a PC, and the PS5 browser, often with a D-pad, so it favours large
+targets, visible focus and no decoration that carries no information.
 
-Constraints: works at 360px wide and on the PS5 browser (plain CSS variables,
-no `:has`, `inset`, `aspect-ratio`, no web fonts, ES5 JS); every control reachable
-by keyboard/d-pad with a visible focus ring; follows the system light/dark setting.
+Constraints: 375px phone width and the PS5 browser. Plain CSS custom properties, no web
+fonts, no external scripts. JavaScript is ES5 style (`var`, `function`, no arrow
+functions or template strings). Every control is reachable by Tab, arrow keys and Enter.
 
-## Color (roles, light / dark)
+## Colour tokens
 
-| Token | Light | Dark | Role |
+| Token | Dark (default) | Light | Role |
 |---|---|---|---|
-| `--bg` | #f4f6fa | #0e1116 | page |
-| `--surface` | #ffffff | #161b22 | cards, panels |
-| `--surface-2` | #eef1f6 | #1d242d | inset areas, bar track |
-| `--line` | #d9dfe8 | #2a323d | borders |
-| `--text` | #141a24 | #e8ecf2 | body text (15.9:1 / 14.6:1) |
-| `--muted` | #566174 | #9aa6b8 | secondary text (5.9:1 / 6.9:1) |
-| `--accent` | #2352d8 | #7aa2ff | primary action, copy progress |
-| `--accent-ink` | #ffffff | #0b1020 | text on accent |
-| `--ok` | #12805c | #3ecf9b | verified, verify progress |
-| `--warn` | #94610a | #f0b24a | skipped, cancelled, not ready |
-| `--bad` | #c0302f | #ff7b78 | failed, cancel |
+| `--bg` | #0b0d12 | #eef1f7 | page, with soft accent glows |
+| `--card` | #161a23 | #ffffff | panels, dock |
+| `--card2` | #1d2331 | #f1f4fa | tiles, drive cards, inputs |
+| `--line` | #283042 | #d8dfeb | borders, dividers |
+| `--text` | #eef2f8 | #121826 | body text |
+| `--muted` | #9aa4b8 | #56617a | secondary text |
+| `--accent` | #6d8dff | #2f5bea | selection, progress, primary action |
+| `--accent2` | #a382ff | #6b4fe0 | gradient partner (progress, switch on) |
+| `--ok` | #34d399 | #0f8a5f | verified, finished, disc present |
+| `--warn` | #f5b547 | #94600a | skipped, not mounted, cancelled |
+| `--bad` | #ff6b6b | #c2353a | failed, cancel, drive not usable |
+| `--focus` | #b6c8ff | #2f5bea | 3px focus ring (never removed) |
 
-One accent only. Copy = accent, verify = green, so the bar colour tells the phase.
+Light mode follows `prefers-color-scheme: light`, and `data-theme` can force either.
 
-## Typography
-System stack (`system-ui`), mono stack for title IDs and paths. Scale: 12 / 13 / 15 / 17 / 22 / 34px.
-Weights 400, 600, 700. Body 15px (17px for the selection summary), line height 1.45.
-Big percentage uses tabular numbers so it does not jitter.
-
-## Spacing, shape, depth
-4px base scale: 4 8 12 16 24 32. Content width 960px. Radius 8 (controls) / 14 (panels).
-One shadow for the sticky action bar only; everything else is bordered, not shadowed.
-Touch targets at least 44px high.
+## Type and spacing
+System font stack. Scale: 11.5 / 12.5 / 13.5 / 15 / 16 / 19 / 26px. Labels are uppercase
+at 11.5px with 0.12em tracking. Numbers use tabular figures.
+Spacing on a 4px base. Panels 16px radius, tiles 16px, controls 10–12px, pills fully round.
 
 ## Components
-- **Title row**: whole row is the checkbox label. Kind icon, name, mono ID + version, size, state badge. Disabled rows are dimmed with the reason underneath.
-- **Buttons**: primary (accent fill), quiet (bordered), danger (red outline). Hover, focus-visible ring (2px accent + offset), disabled at 45%.
-- **Phase stepper**: Scan, Copy, Verify, Done. Current step filled, finished steps ticked.
-- **Result row**: status badge (verified / copied / failed / skipped / cancelled), ShadowMountPlus path, counts.
-- **Action bar**: sticky bottom, selection count and size vs free space, Start and Cancel.
+- **Brand mark:** planet with a ring and moon, drawn in the accent colour.
+- **Status pills (header):** disc presence (green dot when a disc is in the drive) and job state (pulsing blue while ripping).
+- **Drive card:** radio-style. Shows filesystem chip, usage meter and free space. Non-exFAT and read-only drives are disabled with the reason.
+- **Switch:** verify on/off, gradient when on.
+- **Filter chips:** All, Installed, Folders, PKG, Disc. Only kinds present are shown, with counts.
+- **Game tile:** square cover art (`/api/icon`, or a gradient with initials from the title ID when there is no art), a kind label, a checkbox-style tick, a "Not mounted" band on unavailable titles. Selected tiles get an accent ring. The tile is a `role="checkbox"` with `aria-checked`.
+- **Activity ring:** SVG progress ring. Accent while copying, green while verifying.
+- **Step track:** Scan, Copy, Verify, Done, with the current step highlighted.
+- **Result card:** name, ID, status chip (Verified, Copied, Failed, Skipped, Cancelled), path and details.
+- **Dock:** sticky bottom bar with the selection summary (count, size, space left after the job), Cancel and Start. Start is disabled when nothing is selected, no usable drive is connected, or the selection will not fit.
+- **Toast:** short confirmation at the bottom, auto-dismissed after about 3.5s.
+
+## Interaction
+- Tap or click a tile to toggle it. Enter or Space does the same.
+- Arrow keys move between tiles by row and column. The grid works with a D-pad.
+- Cancel asks for confirmation, because it leaves a partial copy behind.
+- Polling: status every 1s while ripping, every 2.5s when idle. Disc presence is checked every few idle polls.
+
+## Accessibility
+Text contrast is at least 4.5:1 for body text in both themes. Focus is always visible.
+Reduced motion turns off transitions and the pulse. Live status is announced through
+`aria-live` on the toast region.
 
 ## Icons
-One inline-SVG set, 20px, 1.75 stroke, `currentColor`: disc (installed), folder, package (PKG), usb, check, alert. No emoji.
+Cover art comes from the console. Other marks are inline SVG (check, refresh) with
+`currentColor`. No emoji and no icon font.
