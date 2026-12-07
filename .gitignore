@@ -1,0 +1,5 @@
+build/
+shadowripper.elf
+*.o
+.DS_Store
+context.md
