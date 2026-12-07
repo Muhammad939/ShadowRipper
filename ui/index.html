@@ -325,6 +325,7 @@
     <div class="spacer"></div>
     <span class="pill" id="pillDisc" title="Game disc in the drive"><i></i><span>No disc</span></span>
     <span class="pill" id="pillState"><i></i><span>Idle</span></span>
+    <button class="btn sm danger" id="quit" type="button" title="Stop ShadowRipper on the console">Turn off</button>
   </div>
 </header>
 
@@ -456,7 +457,7 @@
   var RING_C = 2 * Math.PI * 54;
 
   var S = { titles: [], volumes: [], sel: {}, filter: 'all', vol: '', busy: false, prevBusy: false,
-            disc: '', pollTick: 0, open: {} };
+            disc: '', pollTick: 0, open: {}, off: false };
 
   /* ---------- helpers ---------- */
   function fmtBytes(b) {
@@ -740,6 +741,7 @@
     S.busy = !!s.busy;
     $('cancel').disabled = !S.busy;
     $('rescan').disabled = S.busy;
+    $('quit').disabled = S.busy;
     updateSummary();
     renderSteps(s);
 
@@ -821,6 +823,7 @@
 
   /* ---------- polling ---------- */
   function poll() {
+    if (S.off) return;
     S.pollTick++;
     api('GET', '/api/status').then(renderStatus).catch(function () {
       setPill('pillState', 'bad', 'Offline');
@@ -862,6 +865,16 @@
     if (!confirm('Cancel the running dump? The unfinished copy stays on the drive in ShadowRipper/work.')) return;
     api('POST', '/api/cancel').then(function () { toast('Cancelling…', 'warn'); })
       .catch(function (e) { toast(e.message, 'bad'); });
+  };
+  /* Turn off: stops the payload on the console. The page cannot run after that. */
+  $('quit').onclick = function () {
+    if (!confirm('Turn off ShadowRipper on the PS5? This page will stop working. Send the payload again to start it.')) return;
+    api('POST', '/api/quit').then(function () {
+      S.off = true;
+      setPill('pillState', 'bad', 'Off');
+      $('quit').disabled = true;
+      toast('ShadowRipper is off. You can close this page.', 'ok');
+    }).catch(function (e) { toast(e.message, 'bad'); });
   };
 
   /* ---------- start ---------- */
