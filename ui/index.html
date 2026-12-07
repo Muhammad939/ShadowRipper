@@ -149,17 +149,39 @@
   .toolbar .spacer { min-width: 4px; }
 
   /* ---------- tile grid ---------- */
-  .grid { display: grid; gap: 14px; padding: 18px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
-  @media (max-width: 480px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 12px; } }
-  .tile { position: relative; border-radius: 16px; background: var(--card2); border: 1px solid var(--line); cursor: pointer;
-          overflow: hidden; transition: transform .15s ease, border-color .15s, box-shadow .15s; display: flex; flex-direction: column; }
-  .tile:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
-  .tile.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent), 0 10px 26px rgba(109,141,255,.28); }
+  /* The outer library container holds stacked groups, so it is a plain block, not a grid. */
+  #grid { display: block; padding: 0; }
+  /* Groups: one collapsible section per kind, with a folder header. */
+  .group { border-top: 1px solid var(--line); }
+  .group:first-child { border-top: 0; }
+  .ghead { width: 100%; display: flex; align-items: center; gap: 10px; padding: 14px 18px; background: transparent; border: 0;
+           cursor: pointer; text-align: left; color: var(--text); }
+  .ghead:hover { background: var(--card2); }
+  .ghead .fold { width: 22px; height: 22px; flex: none; color: var(--accent); }
+  .ghead .gname { font-weight: 650; font-size: 14.5px; }
+  .ghead .gcount { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .ghead .chev { width: 18px; height: 18px; margin-left: auto; flex: none; color: var(--muted); transition: transform .18s ease; }
+  .group.closed .chev { transform: rotate(-90deg); }
+  .group.closed > .grid { display: none; }
+  .ghead:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+
+  /* ---------- tile grid ---------- */
+  /* Game cards follow the ShadowMount+ library: a rounded card holding a square cover. */
+  .grid { display: grid; gap: 26px 20px; padding: 4px 18px 18px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); align-items: start; }
+  @media (max-width: 1400px) { .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+  @media (max-width: 1250px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  @media (max-width: 480px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; padding: 4px 12px 12px; } }
+  .tile { position: relative; min-width: 0; padding: 9px; border: 2px solid transparent; border-radius: 18px; background: rgba(17, 30, 50, .7);
+          cursor: pointer; transition: border-color .15s, background .15s, box-shadow .15s; display: block; }
+  .tile:hover { background: #1b304c; }
+  .tile.on { border-color: #6fb8ff; background: #1c3554; box-shadow: 0 0 0 4px rgba(104,181,255,.22), 0 12px 36px rgba(0,0,0,.35); }
   .tile.off { cursor: not-allowed; opacity: .5; }
-  .tile.off:hover { transform: none; border-color: var(--line); }
-  .art { position: relative; aspect-ratio: 1 / 1; overflow: hidden; background: var(--bg2); }
+  .tile.off:hover { background: rgba(17, 30, 50, .7); }
+  /* Square cover, as in ShadowMount+. Fallback is a blue gradient with initials. */
+  .art { position: relative; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 10px; background: linear-gradient(135deg, #2c5381, #12233e); }
   .art .ph { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
-  .art .glyph { font-size: 34px; font-weight: 800; letter-spacing: -.02em; color: rgba(255,255,255,.92); text-shadow: 0 2px 14px rgba(0,0,0,.35); }
+  .art .glyph { font-size: 30px; font-weight: 800; letter-spacing: .08em; color: #9ebbd7; }
+  .art .mark { display: none; }
   .art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 55%, rgba(0,0,0,.35)); pointer-events: none; }
   .kind { position: absolute; top: 8px; left: 8px; z-index: 2; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px;
@@ -173,8 +195,8 @@
   .lock { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; padding: 6px 8px; font-size: 11.5px; font-weight: 650;
           background: rgba(10,12,18,.72); color: #ffd27a; text-align: center; }
   .meta { padding: 10px 11px 12px; min-width: 0; }
-  .name { font-weight: 650; font-size: 13.5px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-  .sub { margin-top: 4px; font-size: 11.5px; color: var(--muted); font-family: var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .name { font-weight: 600; font-size: 15px; line-height: 1.35; height: 2.7em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .sub { margin-top: 6px; font-size: 11px; color: var(--muted); font-family: var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tile:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
   .libnote { padding: 0 18px 16px; font-size: 13px; color: var(--muted); }
   .empty { grid-column: 1 / -1; padding: 40px 18px; text-align: center; color: var(--muted); }
@@ -238,6 +260,28 @@
               font-size: 14px; display: flex; gap: 10px; align-items: center; }
   .toast-in i { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); flex: none; }
   .toasts.ok .toast-in i { background: var(--ok); } .toasts.bad .toast-in i { background: var(--bad); } .toasts.warn .toast-in i { background: var(--warn); }
+
+  /* Phone widths: less padding, one-line toolbar, and a dock that keeps its summary readable. */
+  @media (max-width: 480px) {
+    main { padding-top: 14px; }
+    .panel + .panel { margin-top: 14px; }
+    .panel-h { padding: 12px 14px; gap: 8px; }
+    .panel-b { padding: 12px 14px; }
+    .drive { padding: 11px 12px; }
+    .opts { margin-top: 10px; padding-top: 10px; }
+    .toolbar { gap: 6px; flex-wrap: nowrap; }
+    .toolbar .btn.sm { padding: 0 10px; font-size: 12.5px; min-height: 38px; }
+    .toolbar .spacer { display: none; }
+    .chipbtn { padding: 6px 10px; font-size: 12.5px; }
+    .ghead { padding: 12px 14px; }
+    .libnote { padding: 0 14px 14px; font-size: 12.5px; }
+    .dock .wrap { gap: 8px; min-height: 68px; }
+    .sum b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sum span { font-size: 12px; }
+    .dock .btn { min-height: 46px; padding: 0 12px; font-size: 14px; }
+    .dock .btn.primary { min-width: 0; flex: 1.4; }
+    .dock .btn.danger { flex: 0 0 auto; }
+  }
 
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 </style>
@@ -386,12 +430,20 @@
   /* Static icon markup only. Never built from console or user data. */
   var CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
+  /* Static icon markup only (no user data). Used for folder headers, chevrons and box art fallbacks. */
+  var ICON_FOLDER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h3.7l2 2.2h7.3A2.5 2.5 0 0 1 21 8.7v8.8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/></svg>';
+  var ICON_CHEV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
   var KIND = {
-    installed: { label: 'Installed' },
-    folder:    { label: 'Folder' },
-    pkg:       { label: 'PKG' },
-    disc:      { label: 'Disc' }
+    installed: { label: 'Installed', group: 'Installed games',
+                 svg: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M14 16h20a9 9 0 0 1 8.6 11.6l-1.2 4.2a4.5 4.5 0 0 1-7.9 1.3L30 29H18l-3.5 4.1a4.5 4.5 0 0 1-7.9-1.3l-1.2-4.2A9 9 0 0 1 14 16z"/><path d="M15 21v6M12 24h6" stroke-linecap="round"/><circle cx="31" cy="22" r="1.6" fill="currentColor"/><circle cx="34.5" cy="25.5" r="1.6" fill="currentColor"/></svg>' },
+    folder:    { label: 'Folder', group: 'Game folders',
+                 svg: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M6 13a3 3 0 0 1 3-3h9l4 4h17a3 3 0 0 1 3 3v19a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3z"/><path d="M6 21h36"/></svg>' },
+    pkg:       { label: 'PKG', group: 'PKG files',
+                 svg: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M24 6l16 8.5v19L24 42 8 33.5v-19z"/><path d="M8 14.5L24 23l16-8.5M24 23v19"/></svg>' },
+    disc:      { label: 'Disc', group: 'Discs',
+                 svg: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="24" cy="24" r="18"/><circle cx="24" cy="24" r="6"/><circle cx="24" cy="24" r="1.6" fill="currentColor"/></svg>' }
   };
+  var GROUP_ORDER = ['installed', 'folder', 'pkg', 'disc'];
   var FILTERS = [['all', 'All'], ['installed', 'Installed'], ['folder', 'Folders'], ['pkg', 'PKG'], ['disc', 'Disc']];
   var STEPS = ['Scan', 'Copy', 'Verify', 'Done'];
   var PHASE = { idle: 'Ready', preparing: 'Scanning files', copying: 'Copying', verifying: 'Verifying',
@@ -404,7 +456,7 @@
   var RING_C = 2 * Math.PI * 54;
 
   var S = { titles: [], volumes: [], sel: {}, filter: 'all', vol: '', busy: false, prevBusy: false,
-            disc: '', pollTick: 0 };
+            disc: '', pollTick: 0, open: {} };
 
   /* ---------- helpers ---------- */
   function fmtBytes(b) {
@@ -540,8 +592,6 @@
 
     var art = el('div', 'art');
     var ph = el('div', 'ph');
-    var h = hashHue(x.id || x.name);
-    ph.style.background = 'linear-gradient(150deg, hsl(' + h + ',62%,46%), hsl(' + ((h + 55) % 360) + ',58%,20%))';
     ph.appendChild(el('span', 'glyph', initials(x.name)));
     art.appendChild(ph);
     if (x.has_icon) {
@@ -574,13 +624,45 @@
     t.setAttribute('aria-checked', on ? 'true' : 'false');
     updateSummary();
   }
+  /* One collapsible section per kind. The header toggles the box grid below it. */
+  function makeGroup(kind, items) {
+    var meta = KIND[kind] || KIND.folder;
+    var open = S.open[kind] !== false;
+    var g = el('section', 'group' + (open ? '' : ' closed'));
+    var head = el('button', 'ghead');
+    head.type = 'button';
+    head.setAttribute('aria-expanded', open ? 'true' : 'false');
+    var fold = el('span', 'fold'); fold.innerHTML = ICON_FOLDER;
+    var chev = el('span', 'chev'); chev.innerHTML = ICON_CHEV;
+    var ready = items.filter(function (t) { return t.ready; }).length;
+    head.appendChild(fold);
+    head.appendChild(el('span', 'gname', meta.group));
+    head.appendChild(el('span', 'gcount', ready + ' of ' + items.length + ' ready'));
+    head.appendChild(chev);
+    head.addEventListener('click', function () {
+      var nowOpen = g.classList.contains('closed');
+      g.classList.toggle('closed', !nowOpen);
+      head.setAttribute('aria-expanded', nowOpen ? 'true' : 'false');
+      S.open[kind] = nowOpen;
+    });
+    var body = el('div', 'grid');
+    body.setAttribute('role', 'group');
+    body.setAttribute('aria-label', meta.group);
+    items.forEach(function (x) { body.appendChild(makeTile(x)); });
+    g.appendChild(head);
+    g.appendChild(body);
+    return g;
+  }
   function renderGrid() {
     var grid = $('grid');
     grid.textContent = '';
     var list = S.titles.filter(function (t) { return S.filter === 'all' || t.kind === S.filter; });
     if (!S.titles.length) { grid.appendChild(el('div', 'empty', 'No games found. Start a game, then press Rescan.')); return; }
     if (!list.length) { grid.appendChild(el('div', 'empty', 'Nothing in this filter.')); return; }
-    list.forEach(function (x) { grid.appendChild(makeTile(x)); });
+    GROUP_ORDER.forEach(function (k) {
+      var items = list.filter(function (t) { return t.kind === k; });
+      if (items.length) grid.appendChild(makeGroup(k, items));
+    });
     var ready = S.titles.filter(function (t) { return t.ready; }).length;
     $('libCount').textContent = ready + ' of ' + S.titles.length + ' ready';
   }
@@ -595,26 +677,31 @@
       updateSummary();
     });
   }
-  /* Keyboard and D-pad: arrows move through the tiles, Enter/Space selects. */
-  function columnCount(tiles) {
-    var top = tiles[0].offsetTop, c = 0;
-    for (var i = 0; i < tiles.length; i++) if (tiles[i].offsetTop === top) c++;
-    return Math.max(1, c);
+  /* Keyboard and D-pad: arrows move to the nearest visible box in that direction.
+     Geometry is used rather than index maths, so groups with different row counts still work. */
+  function nextTile(cur, dir) {
+    var all = Array.prototype.slice.call($('grid').querySelectorAll('.tile')).filter(function (x) { return x.offsetParent !== null; });
+    var r = cur.getBoundingClientRect(), best = null, bestScore = Infinity;
+    all.forEach(function (x) {
+      if (x === cur) return;
+      var q = x.getBoundingClientRect();
+      var dy = q.top - r.top, dx = q.left - r.left, same = Math.abs(dy) < 4, score;
+      if (dir === 'down')  { if (dy <= 4) return;  score = dy * 4 + Math.abs(dx); }
+      if (dir === 'up')    { if (dy >= -4) return; score = -dy * 4 + Math.abs(dx); }
+      if (dir === 'right') { if (!same || dx <= 0) return; score = dx; }
+      if (dir === 'left')  { if (!same || dx >= 0) return; score = -dx; }
+      if (score < bestScore) { bestScore = score; best = x; }
+    });
+    return best;
   }
   $('grid').addEventListener('keydown', function (e) {
     var t = e.target;
     if (!t.classList || !t.classList.contains('tile')) return;
-    var tiles = Array.prototype.slice.call($('grid').querySelectorAll('.tile'));
-    var i = tiles.indexOf(t), n = i;
-    switch (e.key) {
-      case 'ArrowRight': n = i + 1; break;
-      case 'ArrowLeft':  n = i - 1; break;
-      case 'ArrowDown':  n = i + columnCount(tiles); break;
-      case 'ArrowUp':    n = i - columnCount(tiles); break;
-      default: return;
-    }
+    var dir = { ArrowRight: 'right', ArrowLeft: 'left', ArrowDown: 'down', ArrowUp: 'up' }[e.key];
+    if (!dir) return;
     e.preventDefault();
-    if (n >= 0 && n < tiles.length) { tiles[n].focus(); tiles[n].scrollIntoView({ block: 'nearest' }); }
+    var n = nextTile(t, dir);
+    if (n) { n.focus(); n.scrollIntoView({ block: 'nearest' }); }
   });
 
   /* ---------- summary and start state ---------- */
