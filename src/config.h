@@ -10,7 +10,7 @@
 #pragma once
 
 #define SR_NAME     "ShadowRipper"
-#define SR_VERSION  "1.0.2"
+#define SR_VERSION  "1.0.3"
 
 /* Port of the built-in web UI (open http://<ps5-ip>:8085 on a phone/PC). */
 #define SR_HTTP_PORT 8085
