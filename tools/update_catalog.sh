@@ -1,50 +1,61 @@
 #!/bin/sh
-# update_catalog.sh <payload.elf> <version> [owner/repo]
+# update_catalog.sh <payload.elf> <version> [owner/repo] [asset-name]
 #
-# Rewrites catalog/payload-manager.json for a new release so Payload Manager
-# users see the update. It computes the SHA-256 of the ELF you are releasing,
-# so the checksum always matches the file on GitHub.
+# Adds or replaces one release in catalog/payload-manager.json, so Payload
+# Manager users can pick any version. Other releases already in the file are
+# kept, newest first. Each version has its own entry (id shadowripper-<version>).
 #
-# Example (after building and creating the release asset):
+# The SHA-256 is computed from the ELF you pass in, so it matches the file on
+# GitHub as long as you upload that same file. The download URL is
+# https://github.com/<owner/repo>/releases/download/<version>/<asset-name>.
+#
+# Examples:
 #   sh tools/update_catalog.sh build/shadowripper.elf v1.0.2
-#
-# The download URL is built from the tag and the asset name, so upload the
-# ELF to the release as shadowripper-<version>.elf before committing.
+#   sh tools/update_catalog.sh old.elf v1.0.0 Muhammad939/ShadowRipper shadowripper.elf
 set -eu
 
-elf="${1:?usage: update_catalog.sh <payload.elf> <version> [owner/repo]}"
-ver="${2:?usage: update_catalog.sh <payload.elf> <version> [owner/repo]}"
+elf="${1:?usage: update_catalog.sh <payload.elf> <version> [owner/repo] [asset-name]}"
+ver="${2:?usage: update_catalog.sh <payload.elf> <version> [owner/repo] [asset-name]}"
 repo="${3:-Muhammad939/ShadowRipper}"
+asset="${4:-shadowripper-$ver.elf}"
 out="$(dirname "$0")/../catalog/payload-manager.json"
 
 case "$ver" in v*) ;; *) echo "version must start with v (e.g. v1.0.2)"; exit 1 ;; esac
 [ -f "$elf" ] || { echo "not found: $elf"; exit 1; }
 
-asset="shadowripper-$ver.elf"
 sum="$(shasum -a 256 "$elf" | cut -d' ' -f1)"
 today="$(date +%Y-%m-%d)"
 
 python3 - "$out" "$asset" "$ver" "$sum" "$today" "$repo" <<'PY'
-import json, sys
+import json, os, re, sys
 out, asset, ver, sha, today, repo = sys.argv[1:7]
-catalog = {
+
+def vkey(v):
+    return tuple(int(n) for n in re.findall(r"\d+", v))
+
+payloads = []
+if os.path.exists(out):
+    with open(out) as f:
+        payloads = json.load(f).get("payloads", [])
+
+entry = {
+    "id": f"shadowripper-{ver[1:]}",
     "name": "ShadowRipper",
-    "payloads": [{
-        "id": "shadowripper",
-        "name": "ShadowRipper",
-        "filename": asset,
-        "url": f"https://github.com/{repo}/releases/download/{ver}/{asset}",
-        "version": ver,
-        "last_update": today,
-        "description": "Dumps owned discs, installed games and PKGs to exFAT USB in ShadowMountPlus layout, with SHA-256 verification.",
-        "category": "Utilities & Tools",
-        "checksum": sha,
-        "author": repo.split("/")[0],
-        "source": f"https://github.com/{repo}",
-    }],
+    "filename": asset,
+    "url": f"https://github.com/{repo}/releases/download/{ver}/{asset}",
+    "version": ver,
+    "last_update": today,
+    "description": "Dumps owned discs, installed games and PKGs to exFAT USB in ShadowMountPlus layout, with SHA-256 verification.",
+    "category": "Utilities & Tools",
+    "checksum": sha,
+    "author": repo.split("/")[0],
+    "source": f"https://github.com/{repo}",
 }
+payloads = [p for p in payloads if p.get("id") != entry["id"]] + [entry]
+payloads.sort(key=lambda p: vkey(p["version"]), reverse=True)
+
 with open(out, "w") as f:
-    json.dump(catalog, f, indent=2)
+    json.dump({"name": "ShadowRipper", "payloads": payloads}, f, indent=2)
     f.write("\n")
-print(f"wrote {out}: {ver}, sha256 {sha}")
+print(f"wrote {out}: {ver} (sha256 {sha}); {len(payloads)} version(s) in catalog")
 PY
