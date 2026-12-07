@@ -5,6 +5,7 @@
 #include "httpd.h"
 #include "config.h"
 #include "ripper.h"
+#include "dumps.h"
 #include "storage.h"
 #include "titles.h"
 #include "ui_html.h" /* generated from ui/index.html by tools/embed.sh */
@@ -333,6 +334,44 @@ static int client_allowed(const struct sockaddr_in *sa)
            (a >> 16) == ((192u << 8) | 168) || (a >> 16) == ((169u << 8) | 254);
 }
 
+static void api_dumps(int fd, const req_t *rq)
+{
+    char volume[256] = {0};
+    if (!form_get(rq->query, "volume", volume, sizeof(volume))) {
+        respond_msg(fd, 400, 0, "Missing volume");
+        return;
+    }
+    sb_t sb;
+    sb_init(&sb);
+    if (dumps_list_json(volume, &sb) != 0) {
+        sb_free(&sb);
+        respond_msg(fd, 404, 0, "Drive not connected");
+        return;
+    }
+    respond_json(fd, 200, &sb);
+    sb_free(&sb);
+}
+
+static void api_delete(int fd, const req_t *rq)
+{
+    char volume[256] = {0}, kind[16] = {0}, name[256] = {0}, err[256] = {0};
+    if (!form_get(rq->body, "volume", volume, sizeof(volume)) ||
+        !form_get(rq->body, "kind", kind, sizeof(kind)) ||
+        !form_get(rq->body, "name", name, sizeof(name))) {
+        respond_msg(fd, 400, 0, "Missing volume, kind or name");
+        return;
+    }
+    if (ripper_busy()) {
+        respond_msg(fd, 409, 0, "Wait for the running dump to finish");
+        return;
+    }
+    if (dumps_delete(volume, kind, name, err, sizeof(err)) != 0) {
+        respond_msg(fd, 400, 0, err);
+        return;
+    }
+    respond_msg(fd, 200, 1, "Deleted");
+}
+
 static void handle(int fd, const struct sockaddr_in *peer)
 {
     static char buf[REQ_MAX];
@@ -382,6 +421,10 @@ static void handle(int fd, const struct sockaddr_in *peer)
         api_disc(fd);
     } else if (is_get && !strcmp(rq.path, "/api/icon")) {
         api_icon(fd, &rq);
+    } else if (is_get && !strcmp(rq.path, "/api/dumps")) {
+        api_dumps(fd, &rq);
+    } else if (is_post && !strcmp(rq.path, "/api/delete")) {
+        api_delete(fd, &rq);
     } else if (is_get && !strcmp(rq.path, "/api/volumes")) {
         api_volumes(fd);
     } else if (is_get && !strcmp(rq.path, "/api/status")) {

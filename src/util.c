@@ -2,7 +2,9 @@
  * util.c - shared helpers.
  */
 #include "util.h"
+#include "config.h"
 
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdarg.h>
@@ -230,4 +232,28 @@ int json_find_str(const char *json, const char *key, char *out, size_t outsz)
     }
     out[o] = 0;
     return 1;
+}
+
+void tree_remove(const char *path)
+{
+    struct stat st;
+    if (lstat(path, &st) != 0)
+        return;
+    if (!S_ISDIR(st.st_mode)) {
+        unlink(path);
+        return;
+    }
+    DIR *d = opendir(path);
+    if (d) {
+        struct dirent *e;
+        char child[SR_PATH_MAX];
+        while ((e = readdir(d)) != NULL) {
+            if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
+                continue;
+            snprintf(child, sizeof(child), "%s/%s", path, e->d_name);
+            tree_remove(child);
+        }
+        closedir(d);
+    }
+    rmdir(path);
 }

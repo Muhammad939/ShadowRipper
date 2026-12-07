@@ -228,31 +228,6 @@ static int collect(const char *root, const char *rel, flist_t *l, int depth)
 /* Helpers                                                                  */
 /* ------------------------------------------------------------------------ */
 
-/* Removes a directory tree. Only ever called on our own *.partial folder. */
-static void rm_rf(const char *path)
-{
-    struct stat st;
-    if (lstat(path, &st) != 0)
-        return;
-    if (!S_ISDIR(st.st_mode)) {
-        unlink(path);
-        return;
-    }
-    DIR *d = opendir(path);
-    if (d) {
-        struct dirent *e;
-        char child[SR_PATH_MAX];
-        while ((e = readdir(d)) != NULL) {
-            if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
-                continue;
-            snprintf(child, sizeof(child), "%s/%s", path, e->d_name);
-            rm_rf(child);
-        }
-        closedir(d);
-    }
-    rmdir(path);
-}
-
 static int write_all(int fd, const uint8_t *p, size_t n)
 {
     while (n > 0) {
@@ -408,6 +383,82 @@ static void add_result(const title_t *t, const char *status, const char *dest,
 /* ------------------------------------------------------------------------ */
 
 /* Returns 0 normally, -2 if the user cancelled (stop the whole job). */
+/* Hashes a whole file. Returns 0, -1 I/O error (msg in err), -2 cancelled. */
+static int hash_file(uint8_t *buf, const char *path, uint64_t *out_size,
+                     uint8_t sha[32], char *err, size_t errsz)
+{
+    int in = open(path, O_RDONLY);
+    if (in < 0) {
+        snprintf(err, errsz, "open %s: %s", path, strerror(errno));
+        return -1;
+    }
+    sha256_ctx ctx;
+    sha256_init(&ctx);
+    uint64_t total = 0;
+    int rc = 0;
+    for (;;) {
+        if (G.cancel) {
+            rc = -2;
+            break;
+        }
+        ssize_t r = read(in, buf, SR_COPY_BUF);
+        if (r < 0) {
+            if (errno == EINTR)
+                continue;
+            snprintf(err, errsz, "read %s: %s", path, strerror(errno));
+            rc = -1;
+            break;
+        }
+        if (r == 0)
+            break;
+        sha256_update(&ctx, buf, (size_t)r);
+        total += (uint64_t)r;
+    }
+    close(in);
+    if (rc == 0) {
+        sha256_final(&ctx, sha);
+        *out_size = total;
+    }
+    return rc;
+}
+
+static int cmp_name_ptr(const void *a, const void *b)
+{
+    return strcmp(*(char *const *)a, *(char *const *)b);
+}
+
+/* Deletes files in the work folder that are not part of the source file
+ * list (left over when the source changed between runs), so they cannot end
+ * up in the finished dump. */
+static void remove_strays(const char *partial, const flist_t *list)
+{
+    char **names = malloc((list->n ? list->n : 1) * sizeof(char *));
+    if (!names)
+        return;
+    size_t n = 0;
+    for (size_t i = 0; i < list->n; i++)
+        if (!list->v[i].is_dir)
+            names[n++] = list->v[i].drel;
+    qsort(names, n, sizeof(char *), cmp_name_ptr);
+
+    flist_t have;
+    memset(&have, 0, sizeof(have));
+    if (collect(partial, "", &have, 0) == 0) {
+        for (size_t i = 0; i < have.n; i++) {
+            if (have.v[i].is_dir)
+                continue;
+            if (n && bsearch(&have.v[i].rel, names, n, sizeof(char *), cmp_name_ptr))
+                continue;
+            char p[SR_PATH_MAX];
+            snprintf(p, sizeof(p), "%s/%s", partial, have.v[i].rel);
+            rlog("removing leftover %s", have.v[i].rel);
+            unlink(p);
+        }
+    }
+    flist_free(&have);
+    free(names);
+}
+
 static int rip_title(uint8_t *buf, const title_t *t)
 {
     char safe_id[32];
@@ -500,8 +551,8 @@ static int rip_title(uint8_t *buf, const title_t *t)
     G.work_total = G.work_total - t->bytes * mult + nbytes * mult;
     pthread_mutex_unlock(&G.lock);
 
-    /* Fresh work folder (left over from an interrupted run otherwise). */
-    rm_rf(partial);
+    /* Keep the work folder of an earlier cancelled or failed run. Files there
+     * are reused only after their bytes are checked against the source. */
     const char *mk_fail = NULL;
     if (mkdir_p(partial, 0777) != 0)
         mk_fail = partial;
@@ -536,6 +587,31 @@ static int rip_title(uint8_t *buf, const title_t *t)
         }
         snprintf(src, sizeof(src), "%s/%s", root, e->rel);
         set_cur_file(e->rel, done, nfiles);
+
+        /* Resume: a file already in the work folder with the source's size is
+         * reused only if its bytes match the source, so a partly written or
+         * damaged file is copied again. */
+        struct stat dst_st;
+        if (stat(dst, &dst_st) == 0 && S_ISREG(dst_st.st_mode) &&
+            (uint64_t)dst_st.st_size == e->size) {
+            uint8_t sha_src[32], sha_dst[32];
+            uint64_t n_src = 0, n_dst = 0;
+            int r1 = hash_file(buf, src, &n_src, sha_src, err, sizeof(err));
+            int r2 = r1 == 0 ? hash_file(buf, dst, &n_dst, sha_dst, err, sizeof(err)) : r1;
+            if (r1 == -2 || r2 == -2) {
+                cancelled = 1;
+                break;
+            }
+            if (r1 == 0 && r2 == 0 && n_src == n_dst && !memcmp(sha_src, sha_dst, 32)) {
+                memcpy(e->sha, sha_src, 32);
+                e->size = n_src;
+                add_work(n_src);
+                rlog("resumed %s (already complete)", e->rel);
+                done++;
+                continue;
+            }
+        }
+
         uint64_t got = 0;
         int rc = copy_file(buf, src, dst, &got, e->sha, err, sizeof(err));
         if (rc == -2) {
@@ -551,6 +627,9 @@ static int rip_title(uint8_t *buf, const title_t *t)
             done++;
         }
     }
+
+    if (!failed && !cancelled)
+        remove_strays(partial, &list);
 
     /* ---- verify ---- */
     uint64_t mismatches = 0;

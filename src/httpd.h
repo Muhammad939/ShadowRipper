@@ -8,6 +8,8 @@
  *   GET  /api/status     job progress
  *   POST /api/rescan     rescan titles
  *   POST /api/start      body: idx=0,3&volume=/mnt/usb0&verify=1
+ *   GET  /api/dumps?volume=  finished and unfinished dumps on a drive
+ *   POST /api/delete         body: volume=&kind=&name=  delete one dump
  *   POST /api/cancel
  *   POST /api/quit       stop the payload
  *

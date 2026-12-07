@@ -15,7 +15,7 @@ HOST_BIN := build/shadowripper-host
 GEN      := build/ui_html.h
 
 SRCS := src/main.c src/util.c src/sha256.c src/titles.c src/storage.c \
-        src/notify.c src/ripper.c src/httpd.c
+        src/notify.c src/ripper.c src/httpd.c src/dumps.c
 HDRS := $(wildcard src/*.h)
 
 CFLAGS += -std=gnu11 -Wall -Wextra -O2 -Isrc -Ibuild

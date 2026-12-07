@@ -26,6 +26,8 @@ void sb_json_str(sb_t *sb, const char *s);
 /* mkdir -p. Returns 0 on success, -1 with errno set on failure. */
 int  mkdir_p(const char *path, mode_t mode);
 int  path_is_dir(const char *path);
+/* Removes a file or directory tree. Symlinks are removed, never followed. */
+void tree_remove(const char *path);
 int  path_is_file(const char *path);
 /* Reads a whole (small) file into a NUL-terminated malloc'd buffer. */
 char *read_small_file(const char *path, size_t max, size_t *out_len);

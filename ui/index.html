@@ -201,6 +201,14 @@
   .libnote { padding: 0 18px 16px; font-size: 13px; color: var(--muted); }
   .empty { grid-column: 1 / -1; padding: 40px 18px; text-align: center; color: var(--muted); }
 
+  /* ---------- dumps on drive ---------- */
+  .dumps { display: grid; gap: 8px; padding: 12px 18px 16px; }
+  .dump { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center;
+          padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg2); }
+  .dump-name { font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
+  .dump-meta { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .dumps .empty-row { padding: 14px 4px; color: var(--muted); font-size: 13.5px; }
+
   /* ---------- activity ---------- */
   .ring-wrap { display: flex; align-items: center; gap: 18px; }
   .ring { width: 132px; height: 132px; flex: none; position: relative; }
@@ -372,6 +380,15 @@
         <div class="grid" id="grid" role="group" aria-label="Games and packages"></div>
         <div class="libnote">Use arrow keys or a D-pad to move, Enter or X to select. Installed games must be running once, then return to the home screen, before they can be read.</div>
       </section>
+      <section class="panel" aria-labelledby="hDumps">
+        <div class="panel-h">
+          <h2 id="hDumps">Dumps on drive</h2>
+          <span class="count" id="dumpCount"></span>
+          <span class="spacer"></span>
+          <button class="btn sm" id="dumpsRefresh" type="button">Refresh</button>
+        </div>
+        <div class="dumps" id="dumps" aria-live="polite"></div>
+      </section>
     </div>
 
     <aside class="activity" id="activity" aria-labelledby="hAct">
@@ -540,7 +557,7 @@
       var m = el('div', 'meter'); var f = el('div'); f.style.width = used.toFixed(1) + '%'; m.appendChild(f);
       b.appendChild(m);
       b.appendChild(el('div', 'drive-sub', fmtBytes(v.avail) + ' free of ' + fmtBytes(v.total) + (v.readonly ? ' · read-only' : '')));
-      b.onclick = function () { S.vol = v.path; renderDrives(); updateSummary(); };
+      b.onclick = function () { S.vol = v.path; renderDrives(); updateSummary(); loadDumps(); };
       box.appendChild(b);
     });
   }
@@ -552,6 +569,7 @@
       if (!keep) S.vol = usable.length ? usable[0].path : '';
       renderDrives();
       updateSummary();
+      loadDumps();
     });
   }
 
@@ -723,6 +741,43 @@
     $('start').disabled = S.busy || !p.length || !v || over;
   }
 
+  /* ---------- dumps on drive ---------- */
+  var KIND_LABEL = { homebrew: 'Installed / folder game', discs: 'Disc', pkg: 'PKG file', work: 'Unfinished' };
+  function renderDumps(list) {
+    var box = $('dumps');
+    box.textContent = '';
+    $('dumpCount').textContent = list.length ? list.length + (list.length === 1 ? ' item' : ' items') : '';
+    if (!list.length) { box.appendChild(el('div', 'empty-row', 'Nothing dumped on this drive yet.')); return; }
+    list.forEach(function (d) {
+      var row = el('div', 'dump');
+      var info = el('div', null);
+      info.appendChild(el('div', 'dump-name', d.name));
+      info.appendChild(el('div', 'dump-meta', (KIND_LABEL[d.kind] || d.kind) + ' · ' + fmtBytes(d.bytes) +
+                          ' · ' + d.files + (d.files === 1 ? ' file' : ' files')));
+      row.appendChild(info);
+      var del = el('button', 'btn sm danger', 'Delete');
+      del.type = 'button';
+      del.disabled = S.busy;
+      del.setAttribute('aria-label', 'Delete ' + d.name);
+      del.onclick = function () { deleteDump(d); };
+      row.appendChild(del);
+      box.appendChild(row);
+    });
+  }
+  function loadDumps() {
+    if (!S.vol) { renderDumps([]); return; }
+    api('GET', '/api/dumps?volume=' + encodeURIComponent(S.vol)).then(renderDumps)
+      .catch(function (e) { toast(e.message, 'bad'); renderDumps([]); });
+  }
+  function deleteDump(d) {
+    if (!confirm('Delete "' + d.name + '" from the drive? This cannot be undone.')) return;
+    api('POST', '/api/delete', 'volume=' + encodeURIComponent(S.vol) + '&kind=' + encodeURIComponent(d.kind) +
+                               '&name=' + encodeURIComponent(d.name))
+      .then(function () { toast('Deleted ' + d.name, 'ok'); loadDumps(); })
+      .catch(function (e) { toast(e.message, 'bad'); });
+  }
+  $('dumpsRefresh').onclick = loadDumps;
+
   /* ---------- activity ---------- */
   function renderSteps(s) {
     var at = { preparing: 0, copying: 1, verifying: 2, done: 3 }[s.state];
@@ -742,6 +797,7 @@
     $('cancel').disabled = !S.busy;
     $('rescan').disabled = S.busy;
     $('quit').disabled = S.busy;
+    document.querySelectorAll('#dumps .dump .btn').forEach(function (b) { b.disabled = S.busy; });
     updateSummary();
     renderSteps(s);
 
@@ -800,6 +856,7 @@
       toast(s.state === 'cancelled' ? 'Dump cancelled' : 'Dump finished: ' + ok + ' of ' + s.results.length + ' ok',
             s.state === 'cancelled' ? 'warn' : (ok === s.results.length ? 'ok' : 'warn'));
       loadTitles();
+      loadDumps();
     }
   }
 

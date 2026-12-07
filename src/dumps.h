@@ -1,0 +1,21 @@
+/*
+ * dumps.h - list and delete finished dumps on a drive.
+ *
+ * Kinds and where they live on the drive:
+ *   homebrew  <drive>/homebrew/<ID>            installed games and folder games
+ *   discs     <drive>/ShadowRipper/discs/<ID>  disc dumps
+ *   pkg       <drive>/ShadowRipper/pkg/<file>  raw PKG copies
+ *   work      <drive>/ShadowRipper/work/<x>    unfinished or cancelled copies
+ * Deleting a homebrew or disc dump also removes its checksum manifest.
+ */
+#pragma once
+#include "util.h"
+
+/* Writes a JSON array of dumps on the drive. Returns 0, or -1 if the drive is
+ * not a connected exFAT volume. */
+int dumps_list_json(const char *volume, sb_t *out);
+
+/* Deletes one dump. kind is one of the four above; name is the folder or
+ * file name (never a path). Returns 0, or -1 with the reason in err. */
+int dumps_delete(const char *volume, const char *kind, const char *name,
+                 char *err, size_t errsz);
