@@ -53,6 +53,11 @@ entry = {
 }
 payloads = [p for p in payloads if p.get("id") != entry["id"]] + [entry]
 payloads.sort(key=lambda p: vkey(p["version"]), reverse=True)
+# The newest release keeps the stable id "shadowripper" so Payload Manager
+# treats an upgrade as the same payload and replaces the old file. Older
+# releases get their own ids so they can still be picked.
+for i, p in enumerate(payloads):
+    p["id"] = "shadowripper" if i == 0 else f"shadowripper-{p['version'][1:]}"
 
 with open(out, "w") as f:
     json.dump({"name": "ShadowRipper", "payloads": payloads}, f, indent=2)
