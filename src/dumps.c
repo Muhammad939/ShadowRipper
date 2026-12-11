@@ -35,11 +35,6 @@ static int kind_dir(const char *volume, const char *kind, char *out, size_t outs
     return 0;
 }
 
-static int kind_is_file(const char *kind)
-{
-    return !strcmp(kind, "pkg");
-}
-
 /* A single path component: not empty, not hidden, no separators. */
 static int name_ok(const char *name)
 {
@@ -79,15 +74,10 @@ int dumps_list_json(const char *volume, sb_t *out)
             if (lstat(full, &st) != 0 || S_ISLNK(st.st_mode))
                 continue;
             int is_dir = S_ISDIR(st.st_mode);
-            if (kind_is_file(kinds[k]) ? is_dir : !is_dir)
-                continue;
+            if (!is_dir)
+                continue; /* every dump kind is a folder (a pkg dump is <stem>/<file>.pkg) */
             uint64_t bytes = 0, files = 0;
-            if (is_dir)
-                tree_size(full, &bytes, &files);
-            else {
-                bytes = (uint64_t)st.st_size;
-                files = 1;
-            }
+            tree_size(full, &bytes, &files);
             if (count)
                 sb_putc(out, ',');
             sb_puts(out, "{\"kind\":");
@@ -133,17 +123,18 @@ int dumps_delete(const char *volume, const char *kind, const char *name,
         snprintf(err, errsz, "Refusing to delete a symlink");
         return -1;
     }
-    if (kind_is_file(kind) == S_ISDIR(st.st_mode)) {
+    if (!S_ISDIR(st.st_mode)) {
         snprintf(err, errsz, "Not a %s dump", kind);
         return -1;
     }
     tree_remove(path);
 
     /* The checksum manifest sits beside the dump, so it goes with it. */
-    if (!strcmp(kind, "homebrew") || !strcmp(kind, "discs")) {
+    if (strcmp(kind, "work") != 0) {
         char man[SR_PATH_MAX];
         snprintf(man, sizeof(man), "%s/%s/manifests/%s%s", volume, SR_OUT_DIR, name,
-                 !strcmp(kind, "discs") ? ".disc.sha256" : ".sha256");
+                 !strcmp(kind, "discs") ? ".disc.sha256"
+                 : !strcmp(kind, "pkg") ? ".pkg.sha256" : ".sha256");
         unlink(man);
     }
     return 0;

@@ -13,16 +13,40 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mount.h>
 #include <sys/param.h>
+#ifdef __linux__
+/* Linux has no f_fstypename / f_mntonname: only used for host test builds. */
+#include <sys/statfs.h>
+#include <sys/statvfs.h>
+#define MNT_RDONLY ST_RDONLY
+#else
+#include <sys/mount.h>
+#endif
 
 static int fill_volume(const char *path, volume_t *v, int require_mountpoint)
 {
+#ifdef __linux__
+    struct statvfs vf;
+    struct {
+        char f_fstypename[16], f_mntonname[SR_PATH_MAX];
+        unsigned long f_blocks, f_bsize, f_bavail, f_flags;
+    } sf;
+    (void)require_mountpoint;
+    if (statvfs(path, &vf) != 0)
+        return -1;
+    snprintf(sf.f_fstypename, sizeof(sf.f_fstypename), "linux");
+    snprintf(sf.f_mntonname, sizeof(sf.f_mntonname), "%s", path);
+    sf.f_blocks = vf.f_blocks;
+    sf.f_bsize = vf.f_frsize;
+    sf.f_bavail = vf.f_bavail;
+    sf.f_flags = vf.f_flag;
+#else
     struct statfs sf;
     if (statfs(path, &sf) != 0)
         return -1;
     if (require_mountpoint && strcmp(sf.f_mntonname, path) != 0)
         return -1; /* nothing mounted here */
+#endif
 
     memset(v, 0, sizeof(*v));
     snprintf(v->path, sizeof(v->path), "%s", path);
