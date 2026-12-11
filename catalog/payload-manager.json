@@ -4,6 +4,19 @@
     {
       "id": "shadowripper",
       "name": "ShadowRipper",
+      "filename": "shadowripper-v1.1.0.elf",
+      "url": "https://github.com/Muhammad939/ShadowRipper/releases/download/v1.1.0/shadowripper-v1.1.0.elf",
+      "version": "v1.1.0",
+      "last_update": "2026-12-11",
+      "description": "Dumps owned discs, installed games and PKGs to exFAT USB in ShadowMountPlus layout, with SHA-256 verification.",
+      "category": "Utilities & Tools",
+      "checksum": "cefa89c648dbb5c87cb16652ba4b5d60ca6c818d0d31115d35722a8a4adcab46",
+      "author": "Muhammad939",
+      "source": "https://github.com/Muhammad939/ShadowRipper"
+    },
+    {
+      "id": "shadowripper-1.0.3",
+      "name": "ShadowRipper",
       "filename": "shadowripper-v1.0.3.elf",
       "url": "https://github.com/Muhammad939/ShadowRipper/releases/download/v1.0.3/shadowripper-v1.0.3.elf",
       "version": "v1.0.3",
