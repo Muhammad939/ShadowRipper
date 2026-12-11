@@ -1,0 +1,11 @@
+name: host-test
+on:
+  push:
+  pull_request:
+jobs:
+  host-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and run the host end-to-end test
+        run: make host-test

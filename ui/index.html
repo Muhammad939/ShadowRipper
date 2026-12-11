@@ -919,7 +919,16 @@
   $('selNone').onclick = function () { S.sel = {}; renderGrid(); updateSummary(); };
   $('rescan').onclick = function () {
     toast('Scanning titles…', '');
-    api('POST', '/api/rescan').then(function (r) { toast(r.message, 'ok'); return loadTitles(); })
+    function waitScan(tries) {
+      return api('GET', '/api/scan').then(function (r) {
+        if (r.scanning && tries < 240) {
+          return new Promise(function (ok) { setTimeout(ok, 500); }).then(function () { return waitScan(tries + 1); });
+        }
+        return r;
+      });
+    }
+    api('POST', '/api/rescan').then(function () { return waitScan(0); })
+      .then(function (r) { toast('Found ' + r.count + ' entries', 'ok'); return loadTitles(); })
       .catch(function (e) { toast(e.message, 'bad'); });
   };
   $('verify').onchange = function () { /* read on start */ };

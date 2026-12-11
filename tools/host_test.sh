@@ -41,9 +41,11 @@ printf '\177CNT' > "$root/pkgs/Some_Game.pkg"
 head -c 2000000 /dev/urandom >> "$root/pkgs/Some_Game.pkg"
 
 # --- run payload -------------------------------------------------------------
+lport=$((port + 1))
 SR_PIN=424242; export SR_PIN
 SR_APP_ROOT="$root/user/app" SR_PFS_ROOT="$root/pfsmnt" SR_META_ROOT="$root/appmeta" \
 SR_EXTRA_ROOTS="$root/games:$root/pkgs" SR_VOLUMES="$root/usb0" SR_PORT="$port" \
+SR_PAYLOAD_DIR="$root/nopayloads" SR_LOADER_PORT="$lport" \
   "$bin" > "$root/payload.log" 2>&1 &
 pid=$!
 
@@ -136,7 +138,48 @@ echo "== corruption is detected by the manifest"
 printf 'X' | dd of="$games/PPSA01234/eboot.bin" bs=1 seek=100 conv=notrunc 2>/dev/null
 if (cd "$games/PPSA01234" && $SHACHECK "$sr/manifests/PPSA01234.sha256" >/dev/null 2>&1); then fail "corruption not detected"; fi
 
-curl -fs -X POST -H "X-ShadowRipper: $SR_PIN" "$url/api/quit" >/dev/null
+echo "== async rescan and request limits"
+curl -fs "$url/api/scan" | grep -q '"scanning":' || fail "/api/scan"
+code="$(curl -s -o /dev/null -w '%{http_code}' "$url/api/dumps?volume=$(head -c 300 /dev/zero | tr '\0' a)")"
+[ "$code" = 414 ] || fail "oversize query not refused (got $code)"
+
+echo "== dumps API: list and delete"
+dl="$(curl -fs "$url/api/dumps?volume=$root/usb0")"
+echo "$dl" | grep -q '"kind":"homebrew","name":"PPSA05555"' || fail "homebrew dump not listed"
+echo "$dl" | grep -q '"kind":"pkg","name":"Some_Game"' || fail "pkg dump not listed"
+bad="$(curl -s -X POST -H "X-ShadowRipper: $SR_PIN" --data "volume=$root/usb0&kind=pkg&name=../homebrew" "$url/api/delete")"
+echo "$bad" | grep -q '"ok":false' || fail "path traversal in delete accepted"
+curl -fs -X POST -H "X-ShadowRipper: $SR_PIN" --data "volume=$root/usb0&kind=pkg&name=Some_Game" "$url/api/delete" | grep -q '"ok":true' || fail "pkg delete"
+[ ! -e "$sr/pkg/Some_Game" ] && [ ! -e "$sr/manifests/Some_Game.pkg.sha256" ] || fail "pkg dump or its manifest left behind"
+
+echo "== Stop & run another payload"
+mkdir -p "$root/usb0/payloads"
+head -c 7000 /dev/urandom > "$root/usb0/payloads/other.elf"
+curl -fs "$url/api/payloads" | grep -q 'other.elf' || fail "payload not listed"
+curl -s -X POST -H "X-ShadowRipper: $SR_PIN" --data-urlencode "path=/etc/passwd" "$url/api/runpayload" | grep -q '"ok":false' || fail "arbitrary path accepted"
+curl -s -X POST -H "X-ShadowRipper: $SR_PIN" --data-urlencode "path=$root/usb0/payloads/other.elf" "$url/api/runpayload" | grep -q 'not reachable' || fail "missing loader not reported"
+curl -fs "$url/api/info" >/dev/null || fail "payload stopped although the loader was missing"
+python3 - "$lport" "$root/got" <<'PY' &
+import socket, sys
+s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+s.bind(("127.0.0.1", int(sys.argv[1]))); s.listen(2)
+n = 0
+while True:
+    c, _ = s.accept()
+    got = 0
+    while True:
+        d = c.recv(65536)
+        if not d: break
+        got += len(d)
+    c.close()
+    if got:
+        open(sys.argv[2], "w").write(str(got)); break
+PY
+sleep 0.5
+curl -fs -X POST -H "X-ShadowRipper: $SR_PIN" --data-urlencode "path=$root/usb0/payloads/other.elf" "$url/api/runpayload" | grep -q '"ok":true' || fail "run payload refused"
+i=0; while kill -0 "$pid" 2>/dev/null; do i=$((i + 1)); [ $i -gt 50 ] && fail "payload did not stop"; sleep 0.1; done
+sleep 0.3
+[ "$(cat "$root/got" 2>/dev/null)" = 7000 ] || fail "loader did not receive the 7000-byte ELF"
 wait "$pid" 2>/dev/null || true
 pid=
 echo

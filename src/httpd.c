@@ -83,7 +83,11 @@ static int read_request(int fd, char *buf, size_t cap, req_t *rq)
     memset(rq, 0, sizeof(*rq));
     if (sscanf(buf, "%7s %255s", rq->method, rq->path) != 2)
         return -1;
+    if (strlen(rq->path) >= sizeof(rq->path) - 1)
+        return -2; /* path longer than we keep: refuse instead of cutting it */
     char *q = strchr(rq->path, '?');
+    if (q && strlen(q + 1) >= sizeof(rq->query))
+        return -2;
     if (q) {
         snprintf(rq->query, sizeof(rq->query), "%s", q + 1);
         *q = 0;
@@ -177,7 +181,7 @@ static void respond(int fd, int code, const char *ctype, const char *body, size_
 {
     const char *reason = code == 200 ? "OK" : code == 429 ? "Too Many Requests" : code == 400 ? "Bad Request"
                        : code == 403 ? "Forbidden" : code == 404 ? "Not Found"
-                       : code == 409 ? "Conflict" : "Error";
+                       : code == 409 ? "Conflict" : code == 414 ? "URI Too Long" : "Error";
     char hdr[512];
     int hl = snprintf(hdr, sizeof(hdr),
                       "HTTP/1.1 %d %s\r\n"
@@ -474,8 +478,9 @@ static void handle(int fd, const struct sockaddr_in *peer)
         respond_msg(fd, 403, 0, "Only LAN clients are allowed");
         return;
     }
-    if (read_request(fd, buf, sizeof(buf), &rq) != 0) {
-        respond_msg(fd, 400, 0, "Bad request");
+    int rr = read_request(fd, buf, sizeof(buf), &rq);
+    if (rr != 0) {
+        respond_msg(fd, rr == -2 ? 414 : 400, 0, rr == -2 ? "URL too long" : "Bad request");
         return;
     }
 
@@ -533,16 +538,22 @@ static void handle(int fd, const struct sockaddr_in *peer)
         if (ripper_busy()) {
             respond_msg(fd, 409, 0, "Cannot rescan while a dump is running");
         } else {
-            int n = titles_scan();
-            char m[64];
-            snprintf(m, sizeof(m), "Found %d entries", n);
-            respond_msg(fd, 200, 1, m);
+            int rc = titles_scan_async();
+            if (rc < 0)
+                respond_msg(fd, 500, 0, "Could not start the scan");
+            else
+                respond_msg(fd, 200, 1, rc ? "A scan is already running" : "Scanning");
         }
     } else if (is_post && !strcmp(rq.path, "/api/start")) {
         api_start(fd, &rq);
     } else if (is_post && !strcmp(rq.path, "/api/cancel")) {
         ripper_cancel();
         respond_msg(fd, 200, 1, "Cancelling");
+    } else if (is_get && !strcmp(rq.path, "/api/scan")) {
+        char m[64];
+        snprintf(m, sizeof(m), "{\"scanning\":%s,\"count\":%d}",
+                 titles_scanning() ? "true" : "false", titles_count());
+        respond(fd, 200, "application/json; charset=utf-8", m, strlen(m));
     } else if (is_get && !strcmp(rq.path, "/api/payloads")) {
         api_payloads(fd);
     } else if (is_post && !strcmp(rq.path, "/api/runpayload")) {

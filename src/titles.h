@@ -45,3 +45,8 @@ const char *title_kind_str(title_kind_t k);
 
 /* Walks a directory tree, summing regular files (symlinks are not followed). */
 void tree_size(const char *path, uint64_t *bytes, uint64_t *files);
+
+/* Scans on a background thread so the web server keeps answering.
+ * Returns 0 if a scan was started, 1 if one is already running, -1 on error. */
+int  titles_scan_async(void);
+int  titles_scanning(void);

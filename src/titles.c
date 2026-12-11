@@ -402,6 +402,42 @@ int titles_scan(void)
     return n;
 }
 
+static volatile int g_scanning;
+
+static void *scan_thread(void *arg)
+{
+    (void)arg;
+    titles_scan();
+    g_scanning = 0;
+    return NULL;
+}
+
+int titles_scanning(void) { return g_scanning; }
+
+int titles_scan_async(void)
+{
+    pthread_mutex_lock(&g_lock);
+    if (g_scanning) {
+        pthread_mutex_unlock(&g_lock);
+        return 1;
+    }
+    g_scanning = 1;
+    pthread_mutex_unlock(&g_lock);
+
+    pthread_t th;
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+    pthread_attr_setstacksize(&attr, 512 * 1024);
+    int rc = pthread_create(&th, &attr, scan_thread, NULL);
+    pthread_attr_destroy(&attr);
+    if (rc != 0) {
+        g_scanning = 0;
+        return -1;
+    }
+    return 0;
+}
+
 int titles_count(void)
 {
     pthread_mutex_lock(&g_lock);
