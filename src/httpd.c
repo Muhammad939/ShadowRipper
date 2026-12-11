@@ -16,6 +16,7 @@
 #include <arpa/inet.h>
 #include <ctype.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -28,6 +29,9 @@
 #define REQ_MAX (32 * 1024)
 
 static volatile int g_quit;
+static char g_pin[16];                /* access PIN every POST must carry */
+static int g_pin_fails;               /* consecutive wrong PINs */
+static uint64_t g_pin_locked_until;   /* now_ms() until which POSTs are refused */
 static char g_run_path[SR_PATH_MAX]; /* payload to launch after we stop */
 
 /* ---- request parsing ----------------------------------------------------- */
@@ -38,7 +42,7 @@ typedef struct {
     char query[128];
     char *body;
     size_t body_len;
-    int has_csrf_header;
+    char token[32];      /* X-ShadowRipper header value (the access PIN) */
 } req_t;
 
 /* Case-insensitive header lookup inside the raw header block. */
@@ -90,7 +94,14 @@ static int read_request(int fd, char *buf, size_t cap, req_t *rq)
     const char *cl = find_header(buf, "Content-Length");
     size_t want = cl ? (size_t)strtoul(cl, NULL, 10) : 0;
     const char *xh = find_header(buf, "X-ShadowRipper");
-    rq->has_csrf_header = xh && *xh == '1';
+    if (xh) {
+        size_t k = 0;
+        while (xh[k] && xh[k] != '\r' && k + 1 < sizeof(rq->token)) {
+            rq->token[k] = xh[k];
+            k++;
+        }
+        rq->token[k] = 0;
+    }
 
     char *body = hdr_end + 4;
     size_t have = len - (size_t)(body - buf);
@@ -164,7 +175,7 @@ static void send_all(int fd, const char *p, size_t n)
 
 static void respond(int fd, int code, const char *ctype, const char *body, size_t len)
 {
-    const char *reason = code == 200 ? "OK" : code == 400 ? "Bad Request"
+    const char *reason = code == 200 ? "OK" : code == 429 ? "Too Many Requests" : code == 400 ? "Bad Request"
                        : code == 403 ? "Forbidden" : code == 404 ? "Not Found"
                        : code == 409 ? "Conflict" : "Error";
     char hdr[512];
@@ -375,6 +386,42 @@ static void api_delete(int fd, const req_t *rq)
     respond_msg(fd, 200, 1, "Deleted");
 }
 
+/* Constant-time compare so the PIN cannot be guessed digit by digit. */
+static int pin_ok(const char *tok)
+{
+    size_t n = strlen(g_pin);
+    unsigned diff = (unsigned)(strlen(tok) ^ n);
+    for (size_t i = 0; i < n; i++)
+        diff |= (unsigned)((unsigned char)tok[i] ^ (unsigned char)g_pin[i]);
+    return diff == 0;
+}
+
+static void make_pin(void)
+{
+    const char *env = cfg_str("SR_PIN", NULL);
+    if (env && *env) {
+        snprintf(g_pin, sizeof(g_pin), "%.15s", env);
+        return;
+    }
+    unsigned char r[4] = {0};
+    int fd = open("/dev/urandom", O_RDONLY);
+    if (fd < 0 || read(fd, r, sizeof(r)) != (ssize_t)sizeof(r)) {
+        uint64_t t = now_ms();
+        memcpy(r, &t, sizeof(r));
+    }
+    if (fd >= 0)
+        close(fd);
+    unsigned v = ((unsigned)r[0] << 24 | (unsigned)r[1] << 16 | (unsigned)r[2] << 8 | r[3]) % 1000000u;
+    snprintf(g_pin, sizeof(g_pin), "%06u", v);
+}
+
+const char *httpd_pin(void)
+{
+    if (!g_pin[0])
+        make_pin();
+    return g_pin;
+}
+
 static void api_payloads(int fd)
 {
     sb_t sb;
@@ -398,6 +445,11 @@ static void api_runpayload(int fd, const req_t *rq)
     }
     if (!payloads_allowed(path)) {
         respond_msg(fd, 400, 0, "Not a payload found on the console or drive");
+        return;
+    }
+    char lerr[256];
+    if (payloads_loader_ok(lerr, sizeof(lerr)) != 0) {
+        respond_msg(fd, 409, 0, lerr); /* nothing was stopped */
         return;
     }
     snprintf(g_run_path, sizeof(g_run_path), "%s", path);
@@ -430,9 +482,20 @@ static void handle(int fd, const struct sockaddr_in *peer)
     int is_get = !strcmp(rq.method, "GET");
     int is_post = !strcmp(rq.method, "POST");
 
-    if (is_post && !rq.has_csrf_header) {
-        respond_msg(fd, 403, 0, "Missing X-ShadowRipper header");
-        return;
+    if (is_post) {
+        if (now_ms() < g_pin_locked_until) {
+            respond_msg(fd, 429, 0, "Too many wrong PINs - wait 30 seconds");
+            return;
+        }
+        if (!pin_ok(rq.token)) {
+            if (++g_pin_fails >= 5) {
+                g_pin_fails = 0;
+                g_pin_locked_until = now_ms() + 30000;
+            }
+            respond_msg(fd, 403, 0, rq.token[0] ? "Wrong PIN" : "PIN required");
+            return;
+        }
+        g_pin_fails = 0;
     }
 
     if (is_get && (!strcmp(rq.path, "/") || !strcmp(rq.path, "/index.html"))) {
@@ -498,6 +561,7 @@ static void handle(int fd, const struct sockaddr_in *peer)
 
 int httpd_run(int port)
 {
+    httpd_pin();
     int s = socket(AF_INET, SOCK_STREAM, 0);
     if (s < 0) {
         perror("socket");

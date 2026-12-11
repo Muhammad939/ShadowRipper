@@ -102,6 +102,37 @@ int payloads_allowed(const char *path)
     return 0;
 }
 
+/* Opens a connection to the ELF loader. Returns the socket, or -1 (err set). */
+static int loader_connect(char *err, size_t errsz)
+{
+    int port = atoi(cfg_str("SR_LOADER_PORT", "9021"));
+    int s = socket(AF_INET, SOCK_STREAM, 0);
+    if (s < 0) {
+        snprintf(err, errsz, "socket: %s", strerror(errno));
+        return -1;
+    }
+    struct sockaddr_in sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sin_family = AF_INET;
+    sa.sin_port = htons((uint16_t)port);
+    sa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (connect(s, (struct sockaddr *)&sa, sizeof(sa)) != 0) {
+        snprintf(err, errsz, "ELF loader on port %d not reachable: %s", port, strerror(errno));
+        close(s);
+        return -1;
+    }
+    return s;
+}
+
+int payloads_loader_ok(char *err, size_t errsz)
+{
+    int s = loader_connect(err, errsz);
+    if (s < 0)
+        return -1;
+    close(s);
+    return 0;
+}
+
 int payloads_launch(const char *path, char *err, size_t errsz)
 {
     int in = open(path, O_RDONLY);
@@ -116,21 +147,8 @@ int payloads_launch(const char *path, char *err, size_t errsz)
         return -1;
     }
 
-    int port = atoi(cfg_str("SR_LOADER_PORT", "9021"));
-    int s = socket(AF_INET, SOCK_STREAM, 0);
+    int s = loader_connect(err, errsz);
     if (s < 0) {
-        snprintf(err, errsz, "socket: %s", strerror(errno));
-        close(in);
-        return -1;
-    }
-    struct sockaddr_in sa;
-    memset(&sa, 0, sizeof(sa));
-    sa.sin_family = AF_INET;
-    sa.sin_port = htons((uint16_t)port);
-    sa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    if (connect(s, (struct sockaddr *)&sa, sizeof(sa)) != 0) {
-        snprintf(err, errsz, "ELF loader on port %d not reachable: %s", port, strerror(errno));
-        close(s);
         close(in);
         return -1;
     }

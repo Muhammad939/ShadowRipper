@@ -47,9 +47,11 @@ send: $(ELF)
 
 host: $(HOST_BIN)
 
+# gcc flags every bounded path-buffer snprintf as possible truncation; the console
+# clang build is clean and every such buffer is checked or length-limited.
 $(HOST_BIN): $(SRCS) $(HDRS) $(GEN)
 	@mkdir -p build
-	$(HOST_CC) -DSR_HOST_TEST -std=gnu11 -Wall -Wextra -O2 -Isrc -Ibuild $(SRCS) -o $@ -lpthread
+	$(HOST_CC) -DSR_HOST_TEST -std=gnu11 -Wall -Wextra -Wno-format-truncation -O2 -Isrc -Ibuild $(SRCS) -o $@ -lpthread
 
 host-test: $(HOST_BIN)
 	sh tools/host_test.sh $(HOST_BIN)

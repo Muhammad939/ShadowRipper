@@ -13,10 +13,15 @@
  *   POST /api/cancel
  *   POST /api/quit       stop the payload
  *
- * POSTs must carry the header "X-ShadowRipper: 1" (a web page on another
- * site cannot add custom headers to a cross-origin form post, so this blocks
- * drive-by requests), and only LAN/loopback clients are accepted.
+ * POSTs must carry the header "X-ShadowRipper: <PIN>". The PIN is a random
+ * 6-digit number made at startup and shown in the console notification, so
+ * only someone who can see the TV can change anything. Five wrong PINs lock
+ * POSTs for 30 seconds. A page on another site cannot add custom headers to
+ * a cross-origin post either. Only LAN/loopback clients are accepted.
  */
 #pragma once
+
+/* The access PIN (made on first call). */
+const char *httpd_pin(void);
 
 int httpd_run(int port);

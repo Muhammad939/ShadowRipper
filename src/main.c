@@ -61,7 +61,8 @@ int main(void)
 
     char ip[64];
     local_ip(ip, sizeof(ip));
-    notify("%s %s\n%d title(s) found\nOpen http://%s:%d", SR_NAME, SR_VERSION, n, ip, port);
+    notify("%s %s\n%d title(s) found\nOpen http://%s:%d\nPIN: %s", SR_NAME, SR_VERSION, n, ip,
+           port, httpd_pin());
 
     if (httpd_run(port) != 0) {
         notify("%s: cannot open port %d (already running?)", SR_NAME, port);

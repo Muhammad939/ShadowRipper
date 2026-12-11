@@ -13,6 +13,9 @@ int payloads_list_json(sb_t *out);
 /* 1 if path is one of the files payloads_list_json would report. */
 int payloads_allowed(const char *path);
 
+/* Checks that the ELF loader accepts connections (call before stopping). */
+int payloads_loader_ok(char *err, size_t errsz);
+
 /* Sends the ELF to the loader on 127.0.0.1 (default port 9021). Returns 0 on
  * success, -1 with the reason in err. Call after the HTTP port is closed. */
 int payloads_launch(const char *path, char *err, size_t errsz);

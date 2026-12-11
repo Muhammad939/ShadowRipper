@@ -511,15 +511,25 @@
     if (w.length > 1) s += w[1].charAt(0);
     return s.toUpperCase();
   }
-  function api(method, path, body) {
+  /* The PIN is shown in the notification on the PS5 and kept in this browser. */
+  function getPin() { try { return localStorage.getItem('sr_pin') || ''; } catch (e) { return ''; } }
+  function setPin(v) { try { localStorage.setItem('sr_pin', v); } catch (e) {} }
+  function api(method, path, body, retried) {
     var opts = { method: method, headers: {} };
     if (method === 'POST') {
-      opts.headers['X-ShadowRipper'] = '1';
+      opts.headers['X-ShadowRipper'] = getPin() || '0';
       opts.headers['Content-Type'] = 'application/x-www-form-urlencoded';
       opts.body = body || '';
     }
     return fetch(path, opts).then(function (r) {
       return r.json().then(function (j) {
+        if (r.status === 403 && method === 'POST' && !retried && /PIN/.test(j.message || '')) {
+          var v = window.prompt('Enter the PIN shown in the ShadowRipper notification on your PS5:', '');
+          if (v) {
+            setPin(v.trim());
+            return api(method, path, body, true);
+          }
+        }
         if (!r.ok) throw new Error(j.message || ('HTTP ' + r.status));
         return j;
       }, function () { throw new Error('HTTP ' + r.status); });

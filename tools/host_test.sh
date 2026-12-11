@@ -41,6 +41,7 @@ printf '\177CNT' > "$root/pkgs/Some_Game.pkg"
 head -c 2000000 /dev/urandom >> "$root/pkgs/Some_Game.pkg"
 
 # --- run payload -------------------------------------------------------------
+SR_PIN=424242; export SR_PIN
 SR_APP_ROOT="$root/user/app" SR_PFS_ROOT="$root/pfsmnt" SR_META_ROOT="$root/appmeta" \
 SR_EXTRA_ROOTS="$root/games:$root/pkgs" SR_VOLUMES="$root/usb0" SR_PORT="$port" \
   "$bin" > "$root/payload.log" 2>&1 &
@@ -74,7 +75,11 @@ code="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$url/api/rescan")"
 [ "$code" = 403 ] || fail "expected 403, got $code"
 
 echo "== start with a bad volume is refused"
-curl -s -X POST -H 'X-ShadowRipper: 1' --data 'idx=0&volume=/etc' "$url/api/start" | grep -q '"ok":false' \
+echo "== POSTs need the PIN"
+curl -s -X POST --data 'idx=0' "$url/api/rescan" | grep -q 'PIN required' || fail "POST without PIN accepted"
+curl -s -X POST -H 'X-ShadowRipper: 1' --data 'idx=0' "$url/api/rescan" | grep -q 'Wrong PIN' || fail "wrong PIN accepted"
+curl -s -X POST -H "X-ShadowRipper: $SR_PIN" "$url/api/rescan" | grep -q '"ok":true' || fail "right PIN refused"
+curl -s -X POST -H "X-ShadowRipper: $SR_PIN" --data 'idx=0&volume=/etc' "$url/api/start" | grep -q '"ok":false' \
   || fail "bad volume accepted"
 
 # indexes: find each by id from the titles JSON order
@@ -82,7 +87,7 @@ idx_of() { echo "$titles" | tr '{' '\n' | grep "\"id\":\"$1\"" | sed 's/.*"idx":
 i_retail="$(idx_of PPSA01234)"; i_fpkg="$(idx_of PPSA05555)"; i_pkg="$(idx_of Some_Game)"
 
 echo "== rip retail + fpkg folder + pkg file (indexes $i_retail,$i_fpkg,$i_pkg)"
-curl -fs -X POST -H 'X-ShadowRipper: 1' \
+curl -fs -X POST -H "X-ShadowRipper: $SR_PIN" \
   --data "idx=$i_retail,$i_fpkg,$i_pkg&volume=$root/usb0&verify=1" "$url/api/start" | grep -q '"ok":true' \
   || fail "start"
 
@@ -117,7 +122,7 @@ done
 cmp "$root/pfsmnt/PPSA01234-app0/data/sub dir/big.bin" "$games/PPSA01234/data/sub dir/big.bin" || fail "cmp"
 
 echo "== re-rip of an existing dump is skipped, not overwritten"
-curl -fs -X POST -H 'X-ShadowRipper: 1' --data "idx=$i_retail&volume=$root/usb0&verify=1" "$url/api/start" >/dev/null
+curl -fs -X POST -H "X-ShadowRipper: $SR_PIN" --data "idx=$i_retail&volume=$root/usb0&verify=1" "$url/api/start" >/dev/null
 i=0
 while :; do
   st="$(curl -fs "$url/api/status")"
@@ -131,7 +136,7 @@ echo "== corruption is detected by the manifest"
 printf 'X' | dd of="$games/PPSA01234/eboot.bin" bs=1 seek=100 conv=notrunc 2>/dev/null
 if (cd "$games/PPSA01234" && $SHACHECK "$sr/manifests/PPSA01234.sha256" >/dev/null 2>&1); then fail "corruption not detected"; fi
 
-curl -fs -X POST -H 'X-ShadowRipper: 1' "$url/api/quit" >/dev/null
+curl -fs -X POST -H "X-ShadowRipper: $SR_PIN" "$url/api/quit" >/dev/null
 wait "$pid" 2>/dev/null || true
 pid=
 echo
