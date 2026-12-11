@@ -389,6 +389,14 @@
         </div>
         <div class="dumps" id="dumps" aria-live="polite"></div>
       </section>
+      <section class="panel" aria-labelledby="hPay">
+        <div class="panel-h">
+          <h2 id="hPay">Run another payload</h2>
+          <span class="spacer"></span>
+          <button class="btn sm" id="payRefresh" type="button">Refresh</button>
+        </div>
+        <div class="dumps" id="payloads" aria-live="polite"></div>
+      </section>
     </div>
 
     <aside class="activity" id="activity" aria-labelledby="hAct">
@@ -923,6 +931,44 @@
     api('POST', '/api/cancel').then(function () { toast('Cancelling…', 'warn'); })
       .catch(function (e) { toast(e.message, 'bad'); });
   };
+  /* ---------- run another payload ---------- */
+  function renderPayloads(list) {
+    var box = $('payloads');
+    box.textContent = '';
+    if (!list.length) {
+      box.appendChild(el('div', 'empty-row', 'No .elf files found on the drive (root or payloads/) or in /data/payloads.'));
+      return;
+    }
+    list.forEach(function (p) {
+      var row = el('div', 'dump');
+      var info = el('div', null);
+      info.appendChild(el('div', 'dump-name', p.name));
+      info.appendChild(el('div', 'dump-meta', p.path + ' · ' + fmtBytes(p.bytes)));
+      row.appendChild(info);
+      var go = el('button', 'btn sm', 'Stop & run');
+      go.type = 'button';
+      go.setAttribute('aria-label', 'Stop ShadowRipper and run ' + p.name);
+      go.onclick = function () { runPayload(p); };
+      row.appendChild(go);
+      box.appendChild(row);
+    });
+  }
+  function loadPayloads() {
+    api('GET', '/api/payloads').then(renderPayloads)
+      .catch(function (e) { toast(e.message, 'bad'); renderPayloads([]); });
+  }
+  function runPayload(p) {
+    if (S.busy) { toast('Wait for the running dump to finish or cancel it first.', 'warn'); return; }
+    if (!confirm('Stop ShadowRipper and run ' + p.name + '? This page will stop working.')) return;
+    api('POST', '/api/runpayload', 'path=' + encodeURIComponent(p.path)).then(function () {
+      S.off = true;
+      setPill('pillState', 'bad', 'Off');
+      $('quit').disabled = true;
+      toast('ShadowRipper stopped. Launching ' + p.name + '…', 'ok');
+    }).catch(function (e) { toast(e.message, 'bad'); });
+  }
+  $('payRefresh').onclick = loadPayloads;
+
   /* Turn off: stops the payload on the console. The page cannot run after that. */
   $('quit').onclick = function () {
     if (!confirm('Turn off ShadowRipper on the PS5? This page will stop working. Send the payload again to start it.')) return;
@@ -937,6 +983,7 @@
   /* ---------- start ---------- */
   api('GET', '/api/info').then(function (i) { $('ver').textContent = 'v' + i.version; }).catch(function () {});
   Promise.all([loadVolumes(), loadTitles()]).catch(function (e) { toast(e.message, 'bad'); });
+  loadPayloads();
   pollDisc();
   poll();
 })();

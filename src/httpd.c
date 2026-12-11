@@ -4,6 +4,8 @@
  */
 #include "httpd.h"
 #include "config.h"
+#include "notify.h"
+#include "payloads.h"
 #include "ripper.h"
 #include "dumps.h"
 #include "storage.h"
@@ -26,6 +28,7 @@
 #define REQ_MAX (32 * 1024)
 
 static volatile int g_quit;
+static char g_run_path[SR_PATH_MAX]; /* payload to launch after we stop */
 
 /* ---- request parsing ----------------------------------------------------- */
 
@@ -372,6 +375,36 @@ static void api_delete(int fd, const req_t *rq)
     respond_msg(fd, 200, 1, "Deleted");
 }
 
+static void api_payloads(int fd)
+{
+    sb_t sb;
+    sb_init(&sb);
+    payloads_list_json(&sb);
+    respond_json(fd, 200, &sb);
+    sb_free(&sb);
+}
+
+/* POST /api/runpayload - stops ShadowRipper, then sends the ELF to the loader. */
+static void api_runpayload(int fd, const req_t *rq)
+{
+    char path[SR_PATH_MAX] = {0};
+    if (!form_get(rq->body, "path", path, sizeof(path))) {
+        respond_msg(fd, 400, 0, "Missing path");
+        return;
+    }
+    if (ripper_busy()) {
+        respond_msg(fd, 409, 0, "Cancel the running dump first");
+        return;
+    }
+    if (!payloads_allowed(path)) {
+        respond_msg(fd, 400, 0, "Not a payload found on the console or drive");
+        return;
+    }
+    snprintf(g_run_path, sizeof(g_run_path), "%s", path);
+    respond_msg(fd, 200, 1, "Stopping and launching");
+    g_quit = 1;
+}
+
 static void handle(int fd, const struct sockaddr_in *peer)
 {
     static char buf[REQ_MAX];
@@ -447,6 +480,10 @@ static void handle(int fd, const struct sockaddr_in *peer)
     } else if (is_post && !strcmp(rq.path, "/api/cancel")) {
         ripper_cancel();
         respond_msg(fd, 200, 1, "Cancelling");
+    } else if (is_get && !strcmp(rq.path, "/api/payloads")) {
+        api_payloads(fd);
+    } else if (is_post && !strcmp(rq.path, "/api/runpayload")) {
+        api_runpayload(fd, &rq);
     } else if (is_post && !strcmp(rq.path, "/api/quit")) {
         if (ripper_busy()) {
             respond_msg(fd, 409, 0, "Cancel the running dump first");
@@ -501,5 +538,13 @@ int httpd_run(int port)
         close(c);
     }
     close(s);
+
+    if (g_run_path[0]) {
+        /* The port is free now, so the new payload may use it. */
+        char err[256];
+        printf("[httpd] launching %s\n", g_run_path);
+        if (payloads_launch(g_run_path, err, sizeof(err)) != 0)
+            notify("%s: could not launch %s\n%s", SR_NAME, g_run_path, err);
+    }
     return 0;
 }
