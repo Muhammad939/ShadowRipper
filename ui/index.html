@@ -773,6 +773,14 @@
       info.appendChild(el('div', 'dump-meta', (KIND_LABEL[d.kind] || d.kind) + ' · ' + fmtBytes(d.bytes) +
                           ' · ' + d.files + (d.files === 1 ? ' file' : ' files')));
       row.appendChild(info);
+      if (d.kind !== 'work') {
+        var chk = el('button', 'btn sm', 'Check');
+        chk.type = 'button';
+        chk.disabled = S.busy;
+        chk.setAttribute('aria-label', 'Check ' + d.name + ' against its checksums');
+        chk.onclick = function () { checkDump(d); };
+        row.appendChild(chk);
+      }
       var del = el('button', 'btn sm danger', 'Delete');
       del.type = 'button';
       del.disabled = S.busy;
@@ -781,6 +789,26 @@
       row.appendChild(del);
       box.appendChild(row);
     });
+  }
+  /* Re-hash a finished dump against its checksum manifest (runs on the console). */
+  function checkDump(d) {
+    api('POST', '/api/verifydump', 'volume=' + encodeURIComponent(S.vol) + '&kind=' + encodeURIComponent(d.kind) +
+        '&name=' + encodeURIComponent(d.name)).then(function () {
+      function tick() {
+        api('GET', '/api/verifydump').then(function (r) {
+          if (r.running) {
+            $('dumpCount').textContent = 'Checking ' + r.name + ' · ' + r.done + '/' + r.files + ' files · ' + fmtBytes(r.bytes_done);
+            setTimeout(tick, 700);
+          } else {
+            $('dumpCount').textContent = '';
+            var bad = r.bad_names && r.bad_names.length ? ' (' + r.bad_names.join(', ') + ')' : '';
+            toast(r.name + ': ' + r.message + bad, r.ok ? 'ok' : 'bad');
+            loadDumps();
+          }
+        }).catch(function (e) { toast(e.message, 'bad'); });
+      }
+      tick();
+    }).catch(function (e) { toast(e.message, 'bad'); });
   }
   function loadDumps() {
     if (!S.vol) { renderDumps([]); return; }

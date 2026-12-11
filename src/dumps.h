@@ -19,3 +19,11 @@ int dumps_list_json(const char *volume, sb_t *out);
  * name (never a path). Returns 0, or -1 with the reason in err. */
 int dumps_delete(const char *volume, const char *kind, const char *name,
                  char *err, size_t errsz);
+
+/* Re-hashes a finished dump against its checksum manifest on a background
+ * thread. Returns 0 if started, -1 with the reason in err. */
+int dumps_verify_start(const char *volume, const char *kind, const char *name,
+                       char *err, size_t errsz);
+int dumps_verify_busy(void);
+/* Appends the state of the last/current check as a JSON object. */
+void dumps_verify_json(sb_t *out);

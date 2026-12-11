@@ -336,6 +336,10 @@ static void api_start(int fd, const req_t *rq)
     }
 
     char err[256];
+    if (dumps_verify_busy()) {
+        respond_msg(fd, 409, 0, "Wait for the running dump check to finish");
+        return;
+    }
     if (ripper_start(idx, n, volume, verify[0] == '1', err, sizeof(err)) != 0) {
         respond_msg(fd, 409, 0, err);
         return;
@@ -549,6 +553,22 @@ static void handle(int fd, const struct sockaddr_in *peer)
     } else if (is_post && !strcmp(rq.path, "/api/cancel")) {
         ripper_cancel();
         respond_msg(fd, 200, 1, "Cancelling");
+    } else if (is_get && !strcmp(rq.path, "/api/verifydump")) {
+        sb_t sb;
+        sb_init(&sb);
+        dumps_verify_json(&sb);
+        respond_json(fd, 200, &sb);
+        sb_free(&sb);
+    } else if (is_post && !strcmp(rq.path, "/api/verifydump")) {
+        char volume[256] = {0}, kind[16] = {0}, name[256] = {0}, err[256] = {0};
+        if (!form_get(rq.body, "volume", volume, sizeof(volume)) ||
+            !form_get(rq.body, "kind", kind, sizeof(kind)) ||
+            !form_get(rq.body, "name", name, sizeof(name)))
+            respond_msg(fd, 400, 0, "Missing volume, kind or name");
+        else if (dumps_verify_start(volume, kind, name, err, sizeof(err)) != 0)
+            respond_msg(fd, 409, 0, err);
+        else
+            respond_msg(fd, 200, 1, "Checking");
     } else if (is_get && !strcmp(rq.path, "/api/scan")) {
         char m[64];
         snprintf(m, sizeof(m), "{\"scanning\":%s,\"count\":%d}",

@@ -143,6 +143,17 @@ curl -fs "$url/api/scan" | grep -q '"scanning":' || fail "/api/scan"
 code="$(curl -s -o /dev/null -w '%{http_code}' "$url/api/dumps?volume=$(head -c 300 /dev/zero | tr '\0' a)")"
 [ "$code" = 414 ] || fail "oversize query not refused (got $code)"
 
+echo "== check a finished dump against its manifest"
+vd="$root/usb0"
+curl -fs -X POST -H "X-ShadowRipper: $SR_PIN" --data "volume=$vd&kind=homebrew&name=PPSA05555" "$url/api/verifydump" | grep -q '"ok":true' || fail "check not started"
+i=0; until curl -fs "$url/api/verifydump" | grep -q '"running":false'; do i=$((i + 1)); [ $i -gt 100 ] && fail "check timeout"; sleep 0.1; done
+curl -fs "$url/api/verifydump" | grep -q '"ok":true' || fail "intact dump reported bad"
+# PPSA01234 was corrupted above: the check must say so and name the file
+curl -fs -X POST -H "X-ShadowRipper: $SR_PIN" --data "volume=$vd&kind=homebrew&name=PPSA01234" "$url/api/verifydump" >/dev/null
+i=0; until curl -fs "$url/api/verifydump" | grep -q '"running":false'; do i=$((i + 1)); [ $i -gt 100 ] && fail "check timeout"; sleep 0.1; done
+res="$(curl -fs "$url/api/verifydump")"
+echo "$res" | grep -q '"ok":false' && echo "$res" | grep -q 'eboot.bin' || fail "corrupted dump not caught: $res"
+
 echo "== dumps API: list and delete"
 dl="$(curl -fs "$url/api/dumps?volume=$root/usb0")"
 echo "$dl" | grep -q '"kind":"homebrew","name":"PPSA05555"' || fail "homebrew dump not listed"
