@@ -23,6 +23,21 @@ A PlayStation 5 homebrew ELF payload for backing up owned game discs and install
 * **Building:** Compile the payload from source using the included `Makefile` (see build instructions in `DESIGN.md` or run `make`).
 * **Running:** Inject the compiled ELF payload to your console over the network and open the hosted web UI on your phone or PS5 browser to start a dump.
 
+## Access PIN
+When ShadowRipper starts it shows a 6-digit PIN in the console notification. The web UI asks for it the first time you change anything (start a dump, delete, run another payload) and remembers it in your browser. Five wrong tries lock changes for 30 seconds.
+
+## Dumps on the drive
+The "Dumps on drive" list shows every finished dump. **Check** re-hashes a dump against its checksum manifest (`ShadowRipper/manifests/`) so you can confirm a drive is still good; **Delete** removes a dump and its manifest.
+
+## Run another payload
+"Run another payload" lists `.elf` files in the root and `payloads/` folder of connected drives and in `/data/payloads`. **Stop & run** checks that the ELF loader on port 9021 is reachable, stops ShadowRipper, then sends the file to the loader.
+
+## Using it with PS5Upload
+[PS5Upload](https://github.com/phantomptr/ps5upload) is a separate project (GPLv3). ShadowRipper does not use its code or protocol: its console helper speaks a private encrypted protocol (port 9120) and its HTTP API runs on your computer, so there is nothing for a console payload to call. What works today:
+* The header shows a **PS5Upload** pill when its helper is running on the console (a plain port check, no data exchanged).
+* Finished dumps are ordinary folders (`homebrew/<ID>`, `ShadowRipper/discs/<ID>`, `ShadowRipper/pkg/<name>`), so you can copy them to your computer with PS5Upload's Files page, then check them there with `sha256sum -c ShadowRipper/manifests/<ID>.sha256` from inside the dump folder.
+* You can send ShadowRipper to the console from PS5Upload's Payloads page like any other ELF.
+
 ## Roadmap / Current Status
 * [x] Core C architecture (HTTP server, SHA-256 hashing, storage utilities)
 * [ ] Optical drive device node verification on current firmware

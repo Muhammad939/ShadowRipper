@@ -64,6 +64,7 @@
   .brand h1 { font-size: 19px; line-height: 1.1; margin: 0; letter-spacing: -.01em; }
   .brand .ver { font-size: 12px; color: var(--muted); }
   .spacer { flex: 1; }
+  .pill[hidden] { display: none; }
   .pill { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 999px;
           background: var(--card); border: 1px solid var(--line); font-size: 13px; color: var(--muted); white-space: nowrap; }
   .pill i { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); display: inline-block; }
@@ -332,6 +333,7 @@
     </div>
     <div class="spacer"></div>
     <span class="pill" id="pillDisc" title="Game disc in the drive"><i></i><span>No disc</span></span>
+    <span class="pill" id="pillP5U" title="PS5Upload's helper is running on this console" hidden><i></i><span>PS5Upload</span></span>
     <span class="pill" id="pillState"><i></i><span>Idle</span></span>
     <button class="btn sm danger" id="quit" type="button" title="Stop ShadowRipper on the console">Turn off</button>
   </div>
@@ -907,7 +909,14 @@
   }
 
   /* ---------- disc detection ---------- */
+  function pollHelpers() {
+    api('GET', '/api/helpers').then(function (h) {
+      $('pillP5U').hidden = !h.ps5upload;
+      if (h.ps5upload) setPill('pillP5U', 'ok', 'PS5Upload');
+    }).catch(function () {});
+  }
   function pollDisc() {
+    pollHelpers();
     api('GET', '/api/disc').then(function (d) {
       if (d.present && d.id !== S.disc) {
         S.disc = d.id;

@@ -19,3 +19,7 @@ int payloads_loader_ok(char *err, size_t errsz);
 /* Sends the ELF to the loader on 127.0.0.1 (default port 9021). Returns 0 on
  * success, -1 with the reason in err. Call after the HTTP port is closed. */
 int payloads_launch(const char *path, char *err, size_t errsz);
+
+/* 1 if something accepts connections on 127.0.0.1:port. Only connects and
+ * closes - it speaks no protocol - so it is safe to use on any helper. */
+int payloads_port_open(int port);

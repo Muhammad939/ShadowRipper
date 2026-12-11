@@ -154,6 +154,9 @@ i=0; until curl -fs "$url/api/verifydump" | grep -q '"running":false'; do i=$((i
 res="$(curl -fs "$url/api/verifydump")"
 echo "$res" | grep -q '"ok":false' && echo "$res" | grep -q 'eboot.bin' || fail "corrupted dump not caught: $res"
 
+echo "== PS5Upload helper detection (port only)"
+curl -fs "$url/api/helpers" | grep -q '"ps5upload":false' || fail "helper reported although nothing listens"
+
 echo "== dumps API: list and delete"
 dl="$(curl -fs "$url/api/dumps?volume=$root/usb0")"
 echo "$dl" | grep -q '"kind":"homebrew","name":"PPSA05555"' || fail "homebrew dump not listed"

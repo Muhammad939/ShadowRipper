@@ -569,6 +569,13 @@ static void handle(int fd, const struct sockaddr_in *peer)
             respond_msg(fd, 409, 0, err);
         else
             respond_msg(fd, 200, 1, "Checking");
+    } else if (is_get && !strcmp(rq.path, "/api/helpers")) {
+        /* Other well-known payloads, detected only by an open local port. */
+        int p5u = atoi(cfg_str("SR_PS5UPLOAD_PORT", "9120"));
+        char m[96];
+        snprintf(m, sizeof(m), "{\"ps5upload\":%s,\"ps5upload_port\":%d}",
+                 payloads_port_open(p5u) ? "true" : "false", p5u);
+        respond(fd, 200, "application/json; charset=utf-8", m, strlen(m));
     } else if (is_get && !strcmp(rq.path, "/api/scan")) {
         char m[64];
         snprintf(m, sizeof(m), "{\"scanning\":%s,\"count\":%d}",
